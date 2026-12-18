@@ -1,5 +1,58 @@
 import type { IAiProvider, AiPromptPayload, AiGenerationResult } from '../ai.interface';
+import { CPCB_SHORT_TERM_NAAQS, POLLUTANT_NAMES, POLLUTANT_UNITS } from '@/lib/constants';
 import { formatAqiValue } from '@/lib/formatters';
+
+const POLLUTANT_EXPLANATIONS = {
+  PM2_5: {
+    pattern: /\b(?:pm2[._]5|pm25)\b/i,
+    description: 'Fine airborne particles and droplets up to 2.5 micrometres in diameter.',
+    sources: 'Combustion, smoke, and particles formed by atmospheric reactions.',
+  },
+  PM10: {
+    pattern: /\bpm10\b/i,
+    description: 'Airborne particles up to 10 micrometres in diameter, including finer particles.',
+    sources: 'Road dust, construction, and combustion.',
+  },
+  NO2: {
+    pattern: /\b(?:no2|nitrogen dioxide)\b/i,
+    description: 'A reactive gas formed during fuel combustion.',
+    sources: 'Motor vehicles, power generation, and industrial combustion.',
+  },
+  SO2: {
+    pattern: /\b(?:so2|sul(?:ph|f)ur dioxide)\b/i,
+    description: 'A gas released when sulfur-containing fuels are burned.',
+    sources: 'Coal and oil combustion and some industrial processes.',
+  },
+  CO: {
+    pattern: /\b(?:co|carbon monoxide)\b/i,
+    description: 'A colourless, odourless gas produced by incomplete combustion.',
+    sources: 'Vehicle exhaust, fuel-burning equipment, and fires.',
+  },
+  O3: {
+    pattern: /\b(?:o3|ozone)\b/i,
+    description: 'Ground-level ozone is a gas that forms through reactions in sunlight.',
+    sources: 'Reactions involving nitrogen oxides and volatile organic compounds.',
+  },
+} satisfies Record<
+  keyof typeof CPCB_SHORT_TERM_NAAQS,
+  {
+    pattern: RegExp;
+    description: string;
+    sources: string;
+  }
+>;
+
+function findExplainedPollutant(message: string) {
+  const firstMention = Object.keys(POLLUTANT_EXPLANATIONS)
+    .map((key) => {
+      const pollutant = key as keyof typeof POLLUTANT_EXPLANATIONS;
+      return { pollutant, index: message.search(POLLUTANT_EXPLANATIONS[pollutant].pattern) };
+    })
+    .filter(({ index }) => index >= 0)
+    .sort((a, b) => a.index - b.index)[0];
+
+  return firstMention?.pollutant ?? (/\bwhat is pm\b/i.test(message) ? 'PM2_5' : undefined);
+}
 
 export class RuleBasedAiProvider implements IAiProvider {
   public readonly id = 'RULE_BASED_FALLBACK_ASSISTANT';
@@ -10,7 +63,8 @@ export class RuleBasedAiProvider implements IAiProvider {
 
     const aqiStr = formatAqiValue(context.aqi);
     const category = context.categoryLabel;
-    const dominant = context.dominantPollutantName || context.dominantPollutant || 'Particulate Matter';
+    const dominant =
+      context.dominantPollutantName || context.dominantPollutant || 'Particulate Matter';
     const city = context.location;
     const station = context.stationName;
     const weather = context.weather;
@@ -18,29 +72,32 @@ export class RuleBasedAiProvider implements IAiProvider {
     let reply = '';
     let suggestions: string[] = [];
 
-    // 1. Pollutant explanation (PM2.5, PM10, NO2, etc.)
-    if (
-      lower.includes('pm2.5') ||
-      lower.includes('pm25') ||
-      lower.includes('pm10') ||
-      lower.includes('what is pm') ||
-      lower.includes('what is no2') ||
-      lower.includes('what is so2') ||
-      lower.includes('what is co') ||
-      lower.includes('what is o3')
-    ) {
-      const polKey = lower.includes('pm10') ? 'PM10' : lower.includes('no2') ? 'NO2' : 'PM2_5';
-      const polItem = context.pollutants.find((p) => p.pollutant === polKey);
+    // 1. Pollutant explanation
+    const pollutant = findExplainedPollutant(userMessage);
+    if (pollutant) {
+      const explanation = POLLUTANT_EXPLANATIONS[pollutant];
+      const reading = context.pollutants.find((p) => p.pollutant === pollutant);
+      const concentration =
+        reading?.concentration == null
+          ? 'Not available'
+          : `${reading.concentration} ${reading.unit}`;
+      const standards = CPCB_SHORT_TERM_NAAQS[pollutant]
+        .map(
+          ({ hours, concentration }) =>
+            `${concentration} ${POLLUTANT_UNITS[pollutant]} (${hours}-hour average)`
+        )
+        .join('; ');
+      const symbol = pollutant === 'PM2_5' ? 'PM2.5' : pollutant;
 
-      reply = `### Understanding ${polItem?.name || 'Particulate Matter (PM2.5)'}\n\n` +
-        `**${polItem?.name || 'Fine Particulate Matter (PM2.5)'}** consists of tiny airborne solid particles and liquid droplets with an aerodynamic diameter $\\le 2.5\\text{ micrometers}$ (roughly 30 times thinner than a human hair).\n\n` +
-        `- **Current Concentration in ${city}**: ${polItem?.concentration !== null ? `${polItem?.concentration} ${polItem?.unit}` : 'Not available'}\n` +
-        `- **CPCB Safe 24-hr Standard (NAAQS)**: 60 µg/m³\n` +
-        `- **Health Significance**: Due to microscopic size, PM2.5 bypasses nasal cilia, travels directly into alveoli, and can enter the systemic bloodstream.\n` +
-        `- **Common Sources**: Vehicular combustion, industrial emissions, brick kilns, stubble burning, and secondary sulfate/nitrate reactions.`;
+      reply =
+        `### Understanding ${POLLUTANT_NAMES[pollutant]}\n\n` +
+        `${explanation.description}\n\n` +
+        `- **Reported concentration in ${city}**: ${concentration}\n` +
+        `- **CPCB ambient reference (NAAQS)**: ${standards}\n` +
+        `- **Common sources**: ${explanation.sources}`;
 
       suggestions = [
-        `How is the overall AQI calculated from PM2.5?`,
+        `How does ${symbol} contribute to the overall AQI?`,
         `What is the current AQI in ${city}?`,
         `How can I protect my indoor air quality?`,
       ];

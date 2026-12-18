@@ -36,6 +36,24 @@ export const POLLUTANT_UNITS = {
   PB: 'µg/m³',
 } as const;
 
+// CPCB NAAQS notified 18 November 2009, Annexure II:
+// https://cpcb.nic.in/displaypdf.php?id=RGVlcGF3YWxpX2RhdGEvRGVlcGF3YWxpXzIwMTUucGRm#page=75
+// Short-term ambient reference concentrations, not AQI breakpoints or safety guarantees.
+export const CPCB_SHORT_TERM_NAAQS = {
+  PM2_5: [{ hours: 24, concentration: 60 }],
+  PM10: [{ hours: 24, concentration: 100 }],
+  NO2: [{ hours: 24, concentration: 80 }],
+  SO2: [{ hours: 24, concentration: 80 }],
+  CO: [
+    { hours: 8, concentration: 2 },
+    { hours: 1, concentration: 4 },
+  ],
+  O3: [
+    { hours: 8, concentration: 100 },
+    { hours: 1, concentration: 180 },
+  ],
+} as const;
+
 // Cache TTLs (milliseconds)
 export const CACHE_TTL = {
   CURRENT_AQI: 15 * 60 * 1000, // 15 minutes
