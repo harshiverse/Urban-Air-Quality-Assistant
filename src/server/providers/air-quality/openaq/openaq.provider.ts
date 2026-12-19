@@ -1,3 +1,4 @@
+import { API_TIMEOUTS } from '@/lib/constants';
 import type {
   AirQualityObservation,
   HistoricalAirQualityDto,
@@ -78,7 +79,10 @@ export class OpenAQProvider implements IAirQualityProvider {
         headers['X-API-Key'] = this.apiKey;
       }
 
-      const res = await fetch(url.toString(), { headers });
+      const res = await fetch(url.toString(), {
+        headers,
+        signal: AbortSignal.timeout(API_TIMEOUTS.DATA_PROVIDER),
+      });
       if (!res.ok) return null;
 
       const data = await res.json();
@@ -99,7 +103,10 @@ export class OpenAQProvider implements IAirQualityProvider {
 
       // Fetch latest measurements
       const latestUrl = `${OPENAQ_BASE_URL}/locations/${location.id}/latest`;
-      const latestRes = await fetch(latestUrl, { headers });
+      const latestRes = await fetch(latestUrl, {
+        headers,
+        signal: AbortSignal.timeout(API_TIMEOUTS.DATA_PROVIDER),
+      });
       if (!latestRes.ok) return { station, observations: [] };
 
       const latestData = await latestRes.json();

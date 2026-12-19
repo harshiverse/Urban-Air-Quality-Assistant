@@ -1,3 +1,5 @@
+import { env } from '@/lib/env';
+import { API_TIMEOUTS } from '@/lib/constants';
 import type {
   DispersionPotential,
   InversionRisk,
@@ -30,7 +32,7 @@ export class OpenWeatherProvider implements IWeatherProvider {
   private readonly apiKey?: string;
 
   constructor(apiKey?: string) {
-    this.apiKey = apiKey || process.env.OPENWEATHER_API_KEY;
+    this.apiKey = apiKey || env.OPENWEATHER_API_KEY;
   }
 
   public async getWeatherByCity(city: string): Promise<WeatherObservationDto | null> {
@@ -42,7 +44,10 @@ export class OpenWeatherProvider implements IWeatherProvider {
       const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(
         city
       )},IN&units=metric&appid=${this.apiKey}`;
-      const res = await fetch(url, { next: { revalidate: 1800 } });
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(API_TIMEOUTS.WEATHER_PROVIDER),
+        next: { revalidate: 1800 },
+      });
       if (!res.ok) {
         return this.fallback.getWeatherByCity(city);
       }
@@ -60,7 +65,10 @@ export class OpenWeatherProvider implements IWeatherProvider {
 
     try {
       const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${this.apiKey}`;
-      const res = await fetch(url, { next: { revalidate: 1800 } });
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(API_TIMEOUTS.WEATHER_PROVIDER),
+        next: { revalidate: 1800 },
+      });
       if (!res.ok) {
         return this.fallback.getWeatherByCoords(lat, lon);
       }

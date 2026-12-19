@@ -1,3 +1,4 @@
+import { API_TIMEOUTS } from '@/lib/constants';
 import type {
   AirQualityObservation,
   HistoricalAirQualityDto,
@@ -73,6 +74,7 @@ export class DataGovInProvider implements IAirQualityProvider {
       }
 
       const res = await fetch(url.toString(), {
+        signal: AbortSignal.timeout(API_TIMEOUTS.DATA_PROVIDER),
         headers: { Accept: 'application/json' },
         next: { revalidate: 3600 },
       });
@@ -123,6 +125,7 @@ export class DataGovInProvider implements IAirQualityProvider {
       url.searchParams.set('limit', '50');
 
       const res = await fetch(url.toString(), {
+        signal: AbortSignal.timeout(API_TIMEOUTS.DATA_PROVIDER),
         headers: { Accept: 'application/json' },
       });
 
@@ -150,6 +153,7 @@ export class DataGovInProvider implements IAirQualityProvider {
       url.searchParams.set('limit', '50');
 
       const res = await fetch(url.toString(), {
+        signal: AbortSignal.timeout(API_TIMEOUTS.DATA_PROVIDER),
         headers: { Accept: 'application/json' },
       });
 
